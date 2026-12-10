@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}New Blood Request{% endblock %}
+
+{% block content %}
+<div class="auth-wrap" style="max-width: 680px;">
+    <div class="page-header">
+        <div>
+            <h1>Submit Urgent Blood Request</h1>
+            <p class="page-subtitle">Compatible, verified, available donors in the target city are matched immediately.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" data-transition="shatter">Back to Dashboard</a>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error" style="margin-bottom: 1rem;">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" class="panel">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="request_token" value="{{ form.request_token }}">
+
+        <div class="form-grid">
+            <div class="field">
+                <label for="patient_name">Patient Name</label>
+                <input id="patient_name" name="patient_name" type="text" required minlength="2" value="{{ form.patient_name }}">
+            </div>
+
+            <div class="field">
+                <label for="blood_group">Required Blood Group</label>
+                <select id="blood_group" name="blood_group" required>
+                    {% for bg in blood_groups %}
+                        <option value="{{ bg }}" {% if form.blood_group == bg %}selected{% endif %}>{{ bg }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="units_needed">Units Needed (1–6)</label>
+                <input id="units_needed" name="units_needed" type="number" min="1" max="6" required value="{{ form.units_needed }}">
+            </div>
+
+            <div class="field">
+                <label for="urgency">Urgency Window</label>
+                <select id="urgency" name="urgency" required>
+                    <option value="critical" {% if form.urgency == 'critical' %}selected{% endif %}>Critical (expires in 6 hours)</option>
+                    <option value="urgent" {% if form.urgency == 'urgent' %}selected{% endif %}>Urgent (expires in 24 hours)</option>
+                    <option value="normal" {% if form.urgency == 'normal' %}selected{% endif %}>Normal (expires in 72 hours)</option>
+                </select>
+            </div>
+
+            <div class="field full">
+                <label for="hospital_name">Hospital / Blood Bank Name</label>
+                <input id="hospital_name" name="hospital_name" type="text" required value="{{ form.hospital_name }}" placeholder="e.g. Ruby Hall Clinic">
+            </div>
+
+            <div class="field">
+                <label for="city">City</label>
+                <input id="city" name="city" type="text" required value="{{ form.city }}">
+            </div>
+
+            <div class="field">
+                <label for="state">State</label>
+                <input id="state" name="state" type="text" required value="{{ form.state }}">
+            </div>
+
+            <div class="field full">
+                <label for="notes">Ward / Coordination Notes (optional)</label>
+                <textarea id="notes" name="notes" rows="3" placeholder="Reporting desk, timing, or cross-match notes">{{ form.notes }}</textarea>
+            </div>
+
+            <div class="field full">
+                <button type="submit" class="btn btn-primary btn-glow-primary" data-loading-text="Matching donors...">Submit &amp; Match Donors</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: blood_registry_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: blood_donor_registry
+      MYSQL_USER: bloodapp
+      MYSQL_PASSWORD: bloodapp_secret
+      MYSQL_ROOT_PASSWORD: root_secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ubloodapp", "-pbloodapp_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    container_name: blood_registry_web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: blood_donor_registry
+      DB_USER: bloodapp
+      DB_PASS: bloodapp_secret
+    volumes:
+      - ./src:/var/www/html/src
+      - ./public:/var/www/html/public
+
+volumes:
+  db_data:

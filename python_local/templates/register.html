@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+    <div class="page-header">
+        <div>
+            <h1>Create an account</h1>
+            <p class="page-subtitle">Register as a blood donor or as a requester submitting urgent hospital needs.</p>
+        </div>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error" style="margin-bottom: 1rem;">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" class="panel">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+            <div class="field full">
+                <label for="register-role">Account Role</label>
+                <select id="register-role" name="role" required>
+                    <option value="donor" {% if form.role == 'donor' %}selected{% endif %}>Blood Donor (receive urgent match alerts)</option>
+                    <option value="requester" {% if form.role == 'requester' %}selected{% endif %}>Requester (submit &amp; manage blood requests)</option>
+                </select>
+            </div>
+
+            <div class="field full">
+                <label for="full_name">Full Name</label>
+                <input id="full_name" name="full_name" type="text" required minlength="2" value="{{ form.full_name }}">
+            </div>
+
+            <div class="field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" required value="{{ form.email }}">
+            </div>
+
+            <div class="field">
+                <label for="phone">Phone Number</label>
+                <input id="phone" name="phone" type="tel" required minlength="7" value="{{ form.phone }}" placeholder="+91-98000-00000">
+            </div>
+
+            <div class="field full">
+                <label for="password">Password (min 8 characters)</label>
+                <input id="password" name="password" type="password" required minlength="8">
+            </div>
+
+            <div id="donor-fields" class="field full">
+                <div class="panel-muted">
+                    <h3>Donor Matching Profile</h3>
+                    <div class="form-grid" style="margin-top: 0.75rem;">
+                        <div class="field">
+                            <label for="blood_group">Blood Group</label>
+                            <select id="blood_group" name="blood_group" data-required-for-donor="1">
+                                {% for bg in blood_groups %}
+                                    <option value="{{ bg }}" {% if form.blood_group == bg %}selected{% endif %}>{{ bg }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="pincode">Pincode / ZIP (optional)</label>
+                            <input id="pincode" name="pincode" type="text" value="{{ form.pincode }}">
+                        </div>
+                        <div class="field">
+                            <label for="city">City</label>
+                            <input id="city" name="city" type="text" data-required-for-donor="1" value="{{ form.city }}">
+                        </div>
+                        <div class="field">
+                            <label for="state">State</label>
+                            <input id="state" name="state" type="text" data-required-for-donor="1" value="{{ form.state }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="field full">
+                <button type="submit" class="btn btn-primary btn-glow-primary" data-loading-text="Creating account...">Create Account</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

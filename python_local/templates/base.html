@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Overview{% endblock %} — Blood Donor Registry</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='shatter.css') }}">
+</head>
+<body>
+<div class="page-blood-bg" aria-hidden="true">
+    <picture class="blood-bg-media">
+        <source srcset="{{ url_for('static', filename='img/blood-bg.webp') }}" type="image/webp">
+        <img src="{{ url_for('static', filename='img/blood-bg.jpg') }}" alt="" width="1376" height="768" decoding="async" fetchpriority="high">
+    </picture>
+    <div class="blood-bg-scrim"></div>
+</div>
+<div id="app-shell">
+<header class="topbar">
+    <div class="container topbar-inner">
+        <a href="{{ url_for('index') }}" class="brand" data-transition="shatter">
+            <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 2.5C12 2.5 5.5 10.2 5.5 14.8C5.5 18.5 8.4 21.5 12 21.5C15.6 21.5 18.5 18.5 18.5 14.8C18.5 10.2 12 2.5 12 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M12 11.5V16.5M9.5 14H14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span>Blood Donor Registry</span>
+        </a>
+
+        <nav class="nav" aria-label="Primary navigation">
+            <a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}is-active{% endif %}" data-transition="shatter">Overview</a>
+            {% if current_user %}
+                <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}is-active{% endif %}" data-transition="shatter">Dashboard</a>
+                {% if can_submit_requests(current_user) %}
+                    <a href="{{ url_for('request_create') }}" class="nav-link {% if request.endpoint == 'request_create' %}is-active{% endif %}" data-transition="shatter">New Request</a>
+                {% endif %}
+                <span class="nav-user">
+                    <span class="user-name">{{ current_user.full_name }}</span>
+                    <span class="badge badge-neutral">{{ current_user.role }}</span>
+                </span>
+                <form action="{{ url_for('logout') }}" method="post" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+                </form>
+            {% else %}
+                <a href="{{ url_for('login') }}" class="btn btn-sm btn-glow-secondary" data-transition="shatter">Sign in</a>
+                <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm btn-glow-primary" data-transition="shatter">Register</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+
+<main id="main-content" class="container page-main" tabindex="-1">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" aria-live="polite">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+    <div class="container footer-inner">
+        <span>Blood Donor Registry · Python + SQLite Local Mirror</span>
+        <span>Server-enforced auth, compatibility matching, atomic locking &amp; outbox log</span>
+    </div>
+</footer>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+<script src="{{ url_for('static', filename='shatter.js') }}" defer></script>
+</body>
+</html>

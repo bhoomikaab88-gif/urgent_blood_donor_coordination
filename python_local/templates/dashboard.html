@@ -1,0 +1,448 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div id="dashboard-state-marker" data-signature="{{ state_signature }}" class="hidden"></div>
+<div id="live-update-banner" class="alert alert-info hidden" style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+    <span>New activity detected in the registry.</span>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-sm" data-transition="shatter">Refresh View</a>
+</div>
+
+{% if user.role == 'donor' %}
+    {% set donor_state = donor_effective_state(user) %}
+    <div class="page-header">
+        <div>
+            <h1>Donor Dashboard</h1>
+            <p class="page-subtitle">
+                Blood Group <span class="blood-pill">{{ user.blood_group }}</span> ·
+                {{ user.city }}, {{ user.state }} ·
+                Current State: <span class="badge {{ badge_class(donor_state) }}">{{ donor_state }}</span>
+            </p>
+        </div>
+        <div class="inline-form">
+            {% if can_submit_requests(user) %}
+                <a href="{{ url_for('request_create') }}" class="btn btn-primary btn-glow-primary" data-transition="shatter">+ Submit Blood Request</a>
+            {% endif %}
+            {% if user.verification_status == 'verified' and donor_state != 'cooldown' %}
+                <form action="{{ url_for('donor_action') }}" method="post" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="action" value="toggle_availability">
+                    {% if donor_state == 'available' %}
+                        <input type="hidden" name="availability_status" value="unavailable">
+                        <button type="submit" class="btn btn-secondary">Switch to Unavailable</button>
+                    {% else %}
+                        <input type="hidden" name="availability_status" value="available">
+                        <button type="submit" class="btn btn-success">Mark Myself Available</button>
+                    {% endif %}
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if donor_state == 'unverified' %}
+        <div class="alert alert-warning" style="margin-bottom: 1.25rem;">
+            Your donor profile is <strong>unverified</strong>. Receiving urgent alerts, accepting requests, and submitting requests from your donor account unlock once an administrator verifies your profile.
+        </div>
+    {% elif donor_state == 'rejected' %}
+        <div class="alert alert-error" style="margin-bottom: 1.25rem;">
+            Your donor verification was rejected{% if user.verification_notes %}: {{ user.verification_notes }}{% else %}.{% endif %}
+        </div>
+    {% elif donor_state == 'cooldown' %}
+        <div class="alert alert-info" style="margin-bottom: 1.25rem;">
+            Thank you for donating! You are in a 90-day recovery cooldown until <strong>{{ user.next_eligible_date }}</strong>.
+        </div>
+    {% endif %}
+
+    <h2>Matched Request Alerts</h2>
+    {% if not donor_notifications %}
+        <div class="empty-state">
+            <strong>No matched alerts yet</strong>
+            <span>When a hospital request in your area matches your blood group while you are verified and available, it will appear here.</span>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Request</th>
+                        <th>Hospital &amp; Urgency</th>
+                        <th>Your Notification / Request State</th>
+                        <th>Action &amp; Contact Handoff</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for n in donor_notifications %}
+                        <tr>
+                            <td>
+                                <strong>{{ n.patient_name }}</strong>
+                                <div style="margin-top: 0.25rem;">
+                                    <span class="blood-pill">{{ n.blood_group }}</span>
+                                    <span>{{ n.units_needed }} unit(s)</span>
+                                </div>
+                                {% if n.notes %}
+                                    <div class="meta-text" style="margin-top: 0.25rem;">{{ n.notes }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <strong>{{ n.hospital_name }}</strong>
+                                <div class="meta-text">{{ n.city }}, {{ n.state }}</div>
+                                <div style="margin-top: 0.25rem;">
+                                    <span class="badge {{ badge_class(n.urgency) }}">{{ n.urgency }}</span>
+                                    <span class="meta-text">Exp {{ fmt_dt(n.expires_at) }}</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div>Alert: <span class="badge {{ badge_class(n.notif_status) }}">{{ n.notif_status }}</span></div>
+                                <div style="margin-top: 0.3rem;">Request: <span class="badge {{ badge_class(n.status) }}">{{ n.status }}</span></div>
+                            </td>
+                            <td>
+                                {% if n.notif_status == 'pending' and n.status == 'notified' and donor_state != 'cooldown' and user.verification_status == 'verified' %}
+                                    <div class="actions-cell">
+                                        <form action="{{ url_for('donor_action') }}" method="post" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="accept">
+                                            <input type="hidden" name="request_id" value="{{ n.id }}">
+                                            <button type="submit" class="btn btn-success btn-sm btn-glow-primary" data-loading-text="Locking...">Accept Request</button>
+                                        </form>
+                                        <form action="{{ url_for('donor_action') }}" method="post" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="decline">
+                                            <input type="hidden" name="request_id" value="{{ n.id }}">
+                                            <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
+                                        </form>
+                                    </div>
+                                {% elif n.status == 'accepted' and n.accepted_donor_id == user.id %}
+                                    <div class="contact-box">
+                                        <strong>Requester Contact Unlocked</strong><br>
+                                        {{ n.requester_name }}<br>
+                                        Phone: {{ n.requester_phone }}<br>
+                                        Email: {{ n.requester_email }}
+                                    </div>
+                                    <form action="{{ url_for('donor_action') }}" method="post" class="inline-form" style="margin-top: 0.5rem;" data-confirm="Can't make it? Releasing will reopen this request to other donors.">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="action" value="release">
+                                        <input type="hidden" name="request_id" value="{{ n.id }}">
+                                        <input type="hidden" name="reason" value="Donor unable to attend">
+                                        <button type="submit" class="btn btn-danger btn-sm btn-glow-danger">Release Acceptance</button>
+                                    </form>
+                                {% else %}
+                                    <span class="meta-text">No action available</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    <h2>Your Completed Donations</h2>
+    {% if not donor_donations %}
+        <div class="panel-muted meta-text">No completed donations recorded yet.</div>
+    {% else %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Patient</th>
+                        <th>Hospital</th>
+                        <th>Units</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in donor_donations %}
+                        <tr>
+                            <td>{{ d.donated_at }}</td>
+                            <td>{{ d.patient_name }}</td>
+                            <td>{{ d.hospital_name }}, {{ d.city }}</td>
+                            <td>{{ d.units_donated }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endif %}
+
+{% if user.role == 'requester' or can_submit_requests(user) %}
+    {% if user.role == 'requester' %}
+        <div class="page-header">
+            <div>
+                <h1>Requester Dashboard</h1>
+                <p class="page-subtitle">Submit urgent blood requests, monitor donor matching, and confirm completed donations.</p>
+            </div>
+            <a href="{{ url_for('request_create') }}" class="btn btn-primary btn-glow-primary" data-transition="shatter">+ Submit Blood Request</a>
+        </div>
+    {% else %}
+        <h2>Blood Requests You Submitted</h2>
+    {% endif %}
+
+    {% if not submitted_requests %}
+        <div class="empty-state">
+            <strong>No blood requests submitted yet</strong>
+            <p>Create an urgent request to automatically match and notify compatible verified donors.</p>
+            <a href="{{ url_for('request_create') }}" class="btn btn-primary btn-glow-primary" style="margin-top: 0.75rem;" data-transition="shatter">Submit Blood Request</a>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Patient &amp; Blood Need</th>
+                        <th>Hospital &amp; Scope</th>
+                        <th>Status &amp; Matching</th>
+                        <th>Accepted Donor / Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in submitted_requests %}
+                        <tr>
+                            <td>
+                                <strong>{{ r.patient_name }}</strong>
+                                <div style="margin-top: 0.25rem; display: flex; gap: 0.4rem; align-items: center;">
+                                    <span class="blood-pill">{{ r.blood_group }}</span>
+                                    <span>{{ r.units_needed }} unit(s)</span>
+                                    <span class="badge {{ badge_class(r.urgency) }}">{{ r.urgency }}</span>
+                                </div>
+                                <div class="meta-text" style="margin-top: 0.25rem;">Created {{ fmt_dt(r.created_at) }}</div>
+                            </td>
+                            <td>
+                                <strong>{{ r.hospital_name }}</strong>
+                                <div class="meta-text">{{ r.city }}, {{ r.state }}</div>
+                                <div class="meta-text">Scope: {{ r.search_scope|capitalize }} · Exp {{ fmt_dt(r.expires_at) }}</div>
+                            </td>
+                            <td>
+                                <span class="badge {{ badge_class(r.status) }}">{{ r.status }}</span>
+                                <div class="meta-text" style="margin-top: 0.35rem;">
+                                    Notified: {{ r.total_notified }} · Pending: {{ r.pending_responses }} · Declined: {{ r.declined_responses }}
+                                </div>
+                                {% if r.status == 'pending' %}
+                                    <div class="meta-text" style="color: var(--warning-text); margin-top: 0.2rem;">
+                                        0 eligible donors notified yet in {{ r.search_scope }}.
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.status == 'accepted' and r.donor_name %}
+                                    <div class="contact-box">
+                                        <strong>{{ r.donor_name }} ({{ r.donor_blood_group or '' }})</strong><br>
+                                        Phone: {{ r.donor_phone }}<br>
+                                        Email: {{ r.donor_email }}
+                                    </div>
+                                {% endif %}
+
+                                <div class="actions-cell" style="margin-top: 0.5rem;">
+                                    {% if r.status in ['pending', 'notified'] %}
+                                        <form action="{{ url_for('request_action') }}" method="post" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="hidden" name="action" value="expand_rematch">
+                                            <button type="submit" class="btn btn-secondary btn-sm">
+                                                {% if r.search_scope == 'city' %}Expand to State &amp; Re-match{% else %}Re-run Matching{% endif %}
+                                            </button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if r.status == 'accepted' %}
+                                        <form action="{{ url_for('request_action') }}" method="post" class="inline-form" data-confirm="Confirm that the blood donation was completed? This places the donor into a 90-day cooldown.">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="hidden" name="action" value="complete">
+                                            <button type="submit" class="btn btn-success btn-sm">Mark Completed</button>
+                                        </form>
+                                        <form action="{{ url_for('request_action') }}" method="post" class="inline-form" data-confirm="Release this donor and re-open matching for other donors?">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="hidden" name="action" value="release">
+                                            <input type="hidden" name="reason" value="Released by requester">
+                                            <button type="submit" class="btn btn-secondary btn-sm">Release Match</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if r.status in ['pending', 'notified', 'accepted'] %}
+                                        <form action="{{ url_for('request_action') }}" method="post" class="inline-form" data-confirm="Cancel this blood request?">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="hidden" name="action" value="cancel">
+                                            <input type="hidden" name="reason" value="Cancelled by requester">
+                                            <button type="submit" class="btn btn-danger btn-sm btn-glow-danger">Cancel</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endif %}
+
+{% if user.role == 'admin' %}
+    <div class="page-header">
+        <div>
+            <h1>Administrator Console</h1>
+            <p class="page-subtitle">Verify unverified donors, oversee active blood requests, inspect the simulated email/SMS outbox, and review audit logs.</p>
+        </div>
+    </div>
+
+    <h2>Donor Verification &amp; Lifecycle</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Donor</th>
+                    <th>Group &amp; Location</th>
+                    <th>State</th>
+                    <th>Admin Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in admin_donors %}
+                    {% set eff = donor_effective_state(d) %}
+                    <tr>
+                        <td>
+                            <strong>{{ d.full_name }}</strong>
+                            <div class="meta-text">{{ d.email }} · {{ d.phone }}</div>
+                        </td>
+                        <td>
+                            <span class="blood-pill">{{ d.blood_group }}</span>
+                            <span class="meta-text">{{ d.city }}, {{ d.state }}</span>
+                        </td>
+                        <td>
+                            <span class="badge {{ badge_class(eff) }}">{{ eff }}</span>
+                            <div class="meta-text">Verify: {{ d.verification_status }}</div>
+                        </td>
+                        <td>
+                            <div class="actions-cell">
+                                {% if d.deleted_at is none %}
+                                    {% if d.verification_status != 'verified' %}
+                                        <form action="{{ url_for('admin_action') }}" method="post" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="verify_donor">
+                                            <input type="hidden" name="donor_id" value="{{ d.id }}">
+                                            <input type="hidden" name="decision" value="verified">
+                                            <button type="submit" class="btn btn-success btn-sm">Verify</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if d.verification_status != 'rejected' %}
+                                        <form action="{{ url_for('admin_action') }}" method="post" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="verify_donor">
+                                            <input type="hidden" name="donor_id" value="{{ d.id }}">
+                                            <input type="hidden" name="decision" value="rejected">
+                                            <button type="submit" class="btn btn-secondary btn-sm">Reject</button>
+                                        </form>
+                                    {% endif %}
+                                    <form action="{{ url_for('admin_action') }}" method="post" class="inline-form" data-confirm="Soft-delete this donor account?">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="action" value="soft_delete">
+                                        <input type="hidden" name="user_id" value="{{ d.id }}">
+                                        <button type="submit" class="btn btn-danger btn-sm btn-glow-danger">Delete</button>
+                                    </form>
+                                {% else %}
+                                    <form action="{{ url_for('admin_action') }}" method="post" class="inline-form">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="action" value="restore_user">
+                                        <input type="hidden" name="user_id" value="{{ d.id }}">
+                                        <button type="submit" class="btn btn-secondary btn-sm">Restore</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>All Blood Requests</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID &amp; Patient</th>
+                    <th>Requester</th>
+                    <th>Status</th>
+                    <th>Accepted Donor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in admin_requests %}
+                    <tr>
+                        <td>
+                            <strong>#{{ r.id }} — {{ r.patient_name }}</strong>
+                            <div><span class="blood-pill">{{ r.blood_group }}</span> {{ r.hospital_name }}, {{ r.city }}</div>
+                        </td>
+                        <td>{{ r.requester_name }}</td>
+                        <td>
+                            <span class="badge {{ badge_class(r.status) }}">{{ r.status }}</span>
+                            <div class="meta-text">{{ fmt_dt(r.created_at) }}</div>
+                        </td>
+                        <td>{% if r.accepted_donor_name %}{{ r.accepted_donor_name }}{% else %}<span class="meta-text">—</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>Simulated Email / SMS Outbox</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Channel</th>
+                    <th>Recipient</th>
+                    <th>Subject &amp; Message</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in admin_outbox %}
+                    <tr>
+                        <td class="meta-text">{{ fmt_dt(o.created_at) }}</td>
+                        <td><span class="badge badge-neutral">{{ o.channel|upper }}</span></td>
+                        <td>
+                            <strong>{{ o.recipient_name }}</strong>
+                            <div class="meta-text">{{ o.recipient_address }}</div>
+                        </td>
+                        <td>
+                            <strong>{{ o.subject }}</strong>
+                            <div class="meta-text">{{ o.body }}</div>
+                        </td>
+                        <td><span class="badge {{ badge_class(o.status) }}">{{ o.status }}</span></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>Recent Audit Log</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Actor</th>
+                    <th>Entity</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in admin_logs %}
+                    <tr>
+                        <td class="meta-text">{{ fmt_dt(l.created_at) }}</td>
+                        <td>{{ l.actor_name or 'System' }}</td>
+                        <td>{{ l.entity_type }} #{{ l.entity_id }}</td>
+                        <td><strong>{{ l.action }}</strong></td>
+                        <td class="meta-text">{{ l.details or '—' }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+{% endblock %}

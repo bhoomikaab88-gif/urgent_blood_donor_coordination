@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+<section class="hero-backdrop" aria-label="Registry overview">
+    <picture class="blood-bg-media" aria-hidden="true">
+        <source srcset="{{ url_for('static', filename='img/blood-bg.webp') }}" type="image/webp">
+        <img src="{{ url_for('static', filename='img/blood-bg.jpg') }}" alt="" width="1376" height="768" decoding="async" fetchpriority="high">
+    </picture>
+    <div class="blood-bg-scrim" aria-hidden="true"></div>
+    <div class="page-header">
+        <div>
+            <h1>Urgent Blood Donor Coordination</h1>
+            <p class="page-subtitle">
+                Connects verified, available, compatible donors with urgent hospital requests through atomic state transitions and privacy-gated contact handoff.
+            </p>
+        </div>
+        <div class="inline-form">
+            {% if current_user %}
+                <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-glow-primary" data-transition="shatter">Open My Dashboard</a>
+                {% if can_submit_requests(current_user) %}
+                    <a href="{{ url_for('request_create') }}" class="btn btn-secondary btn-glow-secondary" data-transition="shatter">Request Blood</a>
+                {% endif %}
+            {% else %}
+                <a href="{{ url_for('register', role='donor') }}" class="btn btn-primary btn-glow-primary" data-transition="shatter">Become a Donor</a>
+                <a href="{{ url_for('register', role='requester') }}" class="btn btn-secondary btn-glow-secondary" data-transition="shatter">Request Blood</a>
+                <a href="{{ url_for('login') }}" class="btn btn-secondary btn-glow-secondary" data-transition="shatter">Sign in</a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<div class="flow-strip" aria-label="Request lifecycle">
+    <span>Requester or Verified Donor Submits</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span>System Matches Compatible Verified Donors</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span>Notified (+ Outbox)</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span>First Donor Accepts (Atomic Lock)</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span>Fulfilled &amp; 90-Day Cooldown</span>
+</div>
+
+<div class="stat-row">
+    <div class="stat-cell">
+        <div class="stat-label">Verified Available Donors</div>
+        <div class="stat-value">{{ stats.verified_available }}</div>
+    </div>
+    <div class="stat-cell">
+        <div class="stat-label">Open Matching Requests</div>
+        <div class="stat-value">{{ stats.open_requests }}</div>
+    </div>
+    <div class="stat-cell">
+        <div class="stat-label">In-Progress Accepted</div>
+        <div class="stat-value">{{ stats.accepted_active }}</div>
+    </div>
+    <div class="stat-cell">
+        <div class="stat-label">Donations Completed</div>
+        <div class="stat-value">{{ stats.completed_total }}</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <section class="panel">
+        <h3>Ready Donors by Blood Group</h3>
+        <p class="meta-text">Only verified, active donors past any 90-day cooldown are counted.</p>
+        <div class="table-wrap" style="margin-top: 0.75rem;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Blood Group</th>
+                        <th>Compatible With Recipient</th>
+                        <th>Ready Donors</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for bg in blood_groups %}
+                        <tr>
+                            <td><span class="blood-pill">{{ bg }}</span></td>
+                            <td class="meta-text">Accepts from: {{ compatible_donor_groups(bg)|join(', ') }}</td>
+                            <td><strong>{{ group_counts[bg] }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h3>Active Requests Board</h3>
+        <p class="meta-text">Personal phone numbers remain hidden until a verified donor accepts.</p>
+        {% if not open_requests %}
+            <div class="empty-state" style="margin-top: 0.75rem;">
+                <strong>No active requests right now</strong>
+                <span>Sign in as a requester or verified donor to submit an urgent blood request.</span>
+            </div>
+        {% else %}
+            <div class="table-wrap" style="margin-top: 0.75rem;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Group</th>
+                            <th>Location</th>
+                            <th>Urgency</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in open_requests %}
+                            <tr>
+                                <td>
+                                    <span class="blood-pill">{{ r.blood_group }}</span>
+                                    <div class="meta-text">{{ r.units_needed }} unit(s)</div>
+                                </td>
+                                <td>
+                                    <strong>{{ r.hospital_name }}</strong>
+                                    <div class="meta-text">{{ r.city }}, {{ r.state }}</div>
+                                </td>
+                                <td><span class="badge {{ badge_class(r.urgency) }}">{{ r.urgency }}</span></td>
+                                <td>
+                                    <span class="badge {{ badge_class(r.status) }}">{{ r.status }}</span>
+                                    <div class="meta-text">Exp {{ fmt_dt(r.expires_at) }}</div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+</div>
+
+<section class="blood-lazy-band" aria-label="Emergency coordination">
+    <picture class="blood-bg-media" aria-hidden="true">
+        <source srcset="{{ url_for('static', filename='img/blood-bg.webp') }}" type="image/webp">
+        <img src="{{ url_for('static', filename='img/blood-bg.jpg') }}" alt="" width="1376" height="768" loading="lazy" decoding="async">
+    </picture>
+    <div class="blood-bg-scrim" aria-hidden="true"></div>
+    <div class="blood-lazy-band-inner">
+        <div>
+            <h3>Ready to respond when every minute counts</h3>
+            <p>Verified donors receive instant compatibility alerts; phone numbers stay protected until acceptance.</p>
+        </div>
+        <div class="inline-form">
+            <a href="{% if current_user %}{{ url_for('dashboard') }}{% else %}{{ url_for('register', role='donor') }}{% endif %}" class="btn btn-primary btn-glow-primary" data-transition="shatter">
+                {% if current_user %}Go to Dashboard{% else %}Become a Donor{% endif %}
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Sign In{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+    <div class="page-header">
+        <div>
+            <h1>Sign in to your account</h1>
+            <p class="page-subtitle">Your role and verification state determine which actions are enabled.</p>
+        </div>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error" style="margin-bottom: 1rem;">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" class="panel" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+            <div class="field full">
+                <label for="login-email">Email address</label>
+                <input id="login-email" name="email" type="email" required value="{{ email_val }}" placeholder="you@example.com">
+            </div>
+            <div class="field full">
+                <label for="login-password">Password</label>
+                <input id="login-password" name="password" type="password" required placeholder="••••••••">
+            </div>
+            <div class="field full">
+                <button type="submit" class="btn btn-primary btn-glow-primary" data-loading-text="Signing in...">Sign in</button>
+            </div>
+        </div>
+    </form>
+
+    <section class="panel" style="margin-top: 1.25rem;">
+        <h3>Demo Accounts (Password: <code>Demo@1234</code>)</h3>
+        <p class="meta-text">Click any account below to pre-fill the login form.</p>
+        <div class="demo-list">
+            {% for label, name, email, pw, role, donor_meta in demo_accounts %}
+                <button type="button" class="btn btn-secondary demo-btn" data-demo-email="{{ email }}" data-demo-password="{{ pw }}">
+                    <span><strong>{{ name }}</strong> — {{ label }}</span>
+                    <span class="badge badge-neutral">{{ role }}</span>
+                </button>
+            {% endfor %}
+        </div>
+    </section>
+
+    <p class="meta-text" style="margin-top: 1rem; text-align: center;">
+        Need a new account? <a href="{{ url_for('register') }}" data-transition="shatter">Register as a Donor or Requester</a>
+    </p>
+</div>
+{% endblock %}
